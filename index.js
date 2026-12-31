@@ -15,6 +15,7 @@ const ffmpegPath = require('ffmpeg-static');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const { checkText, stripDiacritics } = require('./badwords');
 const { t, DEFAULT_LANG, translations } = require('./lang');
 
@@ -803,11 +804,8 @@ const text = extractText(msg);
   if (!text) {
     try {
       if (isGroup(remoteJid) && isMuted(remoteJid, sender) && getAudioMessage(msg)) {
-        await sock.sendMessage(remoteJid, { delete: msg.key });
-        addWarning(remoteJid, sender, 'muted', 'bot');
-        let groupName = 'Unknown Group';
-        try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
-        await autoPunish(sock, remoteJid, sender, groupName);
+        const review = enqueueReview({ groupJid: remoteJid, senderJid: sender, messageKey: msg.key, reason: 'muted_user_message', matchedTerm: 'active_mute', text: '[voice message]' });
+        await sock.sendMessage(remoteJid, { text: `🛡️ تسجلت رسالة من عضو عليه تقييد للمراجعة. المرجع: ${review.id}` });
       } else {
         await moderateVoiceNote(sock, msg, remoteJid, sender);
       }
@@ -825,11 +823,8 @@ console.log("MESSAGE DEBUG:", {
 });
 
   if (isGroup(remoteJid) && isMuted(remoteJid, sender)) {
-    await sock.sendMessage(remoteJid, { delete: msg.key });
-    addWarning(remoteJid, sender, 'muted', 'bot');
-    let groupName = 'Unknown Group';
-    try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
-    await autoPunish(sock, remoteJid, sender, groupName);
+    const review = enqueueReview({ groupJid: remoteJid, senderJid: sender, messageKey: msg.key, reason: 'muted_user_message', matchedTerm: 'active_mute', text: text.slice(0, 500) });
+    await sock.sendMessage(remoteJid, { text: `🛡️ تسجلت رسالة من عضو عليه تقييد للمراجعة. المرجع: ${review.id}` });
     return;
   }
 
@@ -1284,4 +1279,19 @@ loadWarnings();
 loadCustomBadwords();
 loadSettings();
 loadCustomCommands();
+
+// Lightweight health endpoint for cloud platforms.
+const healthServer = http.createServer((req, res) => {
+  if (req.url === '/health' || req.url === '/') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, connected: STATUS.connected, uptime: formatUptime(Date.now() - STATUS.startTime) }));
+    return;
+  }
+  res.writeHead(404);
+  res.end('Not found');
+});
+healthServer.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => {
+  logger.info({ port: Number(process.env.PORT || 3000) }, 'Health server listening');
+});
+
 connect().catch((err) => { logger.error(err, 'Fatal startup error'); process.exit(1); });

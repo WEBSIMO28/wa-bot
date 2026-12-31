@@ -69,6 +69,7 @@ const warnings = new Map();
 const customBadwords = new Map();
 const groupSettings = new Map();
 const spamTimestamps = new Map();
+const crossGroupRecentMessages = new Map();
 const msgKeyBuffer = new Map();
 const ignoredUsers = new Map();
 const groupStats = new Map();
@@ -381,6 +382,51 @@ function checkSpam(groupJid, userJid) {
   const cutoff = Date.now() - SPAM_WINDOW;
   while (stamps.length && stamps[0] < cutoff) stamps.shift();
   return stamps.length >= SPAM_THRESHOLD;
+}
+
+function normalizeDuplicateText(value) {
+  return stripDiacritics(String(value || '').toLowerCase())
+    .replace(/https?:\\/\\/\\S+/g, '[url]')
+    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\\s+/g, ' ');
+}
+
+function areSimilarMessages(a, b) {
+  if (!a || !b || a.length < 20 || b.length < 20) return false;
+  if (a === b) return true;
+  const aa = new Set(a.split(' ').filter((x) => x.length > 1));
+  const bb = new Set(b.split(' ').filter((x) => x.length > 1));
+  if (!aa.size || !bb.size) return false;
+  let intersection = 0;
+  for (const token of aa) if (bb.has(token)) intersection++;
+  const union = new Set([...aa, ...bb]).size;
+  const jaccard = intersection / union;
+  const containment = intersection / Math.min(aa.size, bb.size);
+  return jaccard >= 0.82 || (containment >= 0.92 && Math.abs(aa.size - bb.size) <= 2);
+}
+
+// Returns true only when the same participant repeats near-identical content
+// in a different group within the configured time window.
+function isCrossGroupDuplicate(groupJid, senderJid, text) {
+  const normalized = normalizeDuplicateText(text);
+  if (normalized.length < 20) return false;
+  const now = Date.now();
+  const windowMs = Number(process.env.CROSS_GROUP_DUPLICATE_WINDOW_MS || 120000);
+  const previous = crossGroupRecentMessages.get(senderJid) || [];
+  const active = previous.filter((item) => now - item.at <= windowMs);
+  const duplicate = active.some((item) =>
+    item.groupJid !== groupJid && areSimilarMessages(item.normalized, normalized)
+  );
+  active.push({ groupJid, normalized, at: now });
+  crossGroupRecentMessages.set(senderJid, active.slice(-20));
+  if (crossGroupRecentMessages.size > 5000) {
+    for (const [key, items] of crossGroupRecentMessages) {
+      if (!items.some((item) => now - item.at <= windowMs)) crossGroupRecentMessages.delete(key);
+      if (crossGroupRecentMessages.size <= 4000) break;
+    }
+  }
+  return duplicate;
 }
 
 function checkCustomWords(text, groupJid) {
@@ -788,6 +834,20 @@ console.log("MESSAGE DEBUG:", {
   if (await runPublicCommand(sock, cmd, replyJid, remoteJid)) return;
 
   if (!isGroup(remoteJid)) return;
+
+  if (isCrossGroupDuplicate(remoteJid, sender, text)) {
+    try {
+      await sock.sendMessage(remoteJid, { delete: msg.key });
+      bumpStat(remoteJid, 'deleted');
+    } catch (err) {
+      logger.error({ err, group: remoteJid, sender }, 'Failed to delete cross-group duplicate');
+    }
+    const warningText = '⚠️ تنبيه: نفس الرسالة أو رسالة مشابهة تصيفطات فمجموعة أخرى. تم حذف التكرار. عافاك ما تكررش نفس المنشور فمجموعات مختلفة.';
+    try { await sock.sendMessage(sender, { text: warningText }); } catch (_) {
+      try { await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] }); } catch (_) {}
+    }
+    return;
+  }
 
   if (checkSpam(remoteJid, sender)) {
     if (!isMuted(remoteJid, sender)) {

@@ -24,8 +24,12 @@ const groq = process.env.GROQ_API_KEY
 
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath);
 
-const AUTH_DIR = './auth';
-const DATA_DIR = './data';
+const STORAGE_DIR = process.env.STORAGE_DIR || path.join(__dirname, 'storage');
+const AUTH_DIR = path.join(STORAGE_DIR, 'auth');
+const DATA_DIR = path.join(STORAGE_DIR, 'data');
+fs.mkdirSync(AUTH_DIR, { recursive: true });
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const { enqueueReview, listPending, resolveReview } = require('./review-queue');
 const BANNED_FILE = path.join(DATA_DIR, 'banned.json');
 const LANGS_FILE = path.join(DATA_DIR, 'langs.json');
 const MUTES_FILE = path.join(DATA_DIR, 'mutes.json');
@@ -602,6 +606,43 @@ async function runPublicCommand(sock, cmd, replyJid, remoteJid) {
   return false;
 }
 
+async function handlePendingReviews(sock, groupJid) {
+  const items = listPending(groupJid).slice(0, 15);
+  const text = items.length
+    ? items.map((item) => `#${item.id} | ${item.reason} | @${item.senderJid.split('@')[0]} | ${new Date(item.createdAt).toLocaleString()}`).join('\n')
+    : 'ما كايناش مخالفات كتسنى المراجعة.';
+  await sock.sendMessage(groupJid, { text: `🛡️ مخالفات تنتظر المراجعة:\n${text}\n\nاستعمل ?approve ID أو ?reject ID.` });
+}
+
+async function handleResolveReview(sock, cmd, groupJid, reviewer, approved) {
+  const match = cmd.match(/^\?(approve|reject)\s+(\d+)$/i);
+  if (!match) {
+    await sock.sendMessage(groupJid, { text: 'الصيغة: ?approve ID أو ?reject ID' });
+    return;
+  }
+  const item = resolveReview(Number(match[2]), groupJid, reviewer, approved);
+  if (!item) {
+    await sock.sendMessage(groupJid, { text: 'المخالفة غير موجودة أو سبق التعامل معها.' });
+    return;
+  }
+  if (approved) {
+    try {
+      await sock.sendMessage(groupJid, { delete: item.messageKey });
+      addWarning(groupJid, item.senderJid, item.reason, reviewer.split('@')[0]);
+      bumpStat(groupJid, 'deleted');
+      await sock.sendMessage(groupJid, {
+        text: `تمت الموافقة على المخالفة #${item.id} وحذف الرسالة وتسجيل تنبيه.`,
+        mentions: [item.senderJid],
+      });
+    } catch (err) {
+      logger.error({ err, reviewId: item.id }, 'Approved review action failed');
+      await sock.sendMessage(groupJid, { text: `تمت الموافقة على #${item.id} لكن تعذر تنفيذ الحذف. تحقق من صلاحيات البوت.` });
+    }
+  } else {
+    await sock.sendMessage(groupJid, { text: `تم رفض المخالفة #${item.id}، ولم يتم حذف الرسالة.` });
+  }
+}
+
 async function runAdminCommand(sock, cmd, msg, remoteJid, sender) {
   const commandMap = {
     '?set-lang': () => handleSetLang(sock, cmd, remoteJid),
@@ -610,6 +651,9 @@ async function runAdminCommand(sock, cmd, msg, remoteJid, sender) {
       const codes = Object.keys(translations).map(c => c === lang ? `*${c}*` : c).join(', ');
       sock.sendMessage(remoteJid, { text: t(lang, 'helpAdmin') + '\n\n*Available languages:* ' + codes });
     },
+    '?pending': () => handlePendingReviews(sock, remoteJid),
+    '?approve': () => handleResolveReview(sock, cmd, remoteJid, sender, true),
+    '?reject': () => handleResolveReview(sock, cmd, remoteJid, sender, false),
     '?warnings': () => handleWarnings(sock, msg, cmd, remoteJid),
     '?warn': () => handleAdminCommand(sock, msg, cmd, remoteJid, sender),
     '?kick': () => handleAdminCommand(sock, msg, cmd, remoteJid, sender),
@@ -732,16 +776,17 @@ async function moderateVoiceNote(sock, msg, remoteJid, sender) {
   let groupName = 'Unknown Group';
   try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
 
-  await sock.sendMessage(remoteJid, { delete: msg.key });
-  bumpStat(remoteJid, 'deleted');
-
-  const lang = getGroupLang(remoteJid);
-  try {
-    await sock.sendMessage(sender, { text: t(lang, 'profanityWarn')(groupName) });
-  } catch (_) {}
-
-  addWarning(remoteJid, sender, badResult.word, 'bot');
-  await autoPunish(sock, remoteJid, sender, groupName);
+  const review = enqueueReview({
+    groupJid: remoteJid,
+    senderJid: sender,
+    messageKey: msg.key,
+    reason: 'voice_profanity',
+    matchedTerm: badResult.word,
+    text: transcript.slice(0, 500),
+  });
+  await sock.sendMessage(remoteJid, {
+    text: `🛡️ تم رصد مخالفة محتملة فملاحظة صوتية وإرسالها للمراجعة. المرجع: ${review.id}`,
+  });
 }
 
 async function handleMessage(sock, msg) {
@@ -796,19 +841,17 @@ console.log("MESSAGE DEBUG:", {
   if (!isGroup(remoteJid)) return;
 
   if (checkSpam(remoteJid, sender)) {
-    if (!isMuted(remoteJid, sender)) {
-      if (!mutedUsers.has(remoteJid)) mutedUsers.set(remoteJid, new Map());
-      mutedUsers.get(remoteJid).set(sender, Date.now() + SPAM_MUTE_DURATION);
-      saveMutes();
-      const lang = getGroupLang(remoteJid);
-      try {
-        let gname = 'Unknown Group';
-        try { gname = (await sock.groupMetadata(remoteJid)).subject || gname; } catch (_) {}
-        await sock.sendMessage(sender, { text: t(lang, 'spamMuteDm')(gname, formatDuration(SPAM_MUTE_DURATION)) });
-      } catch (_) {}
-      await sock.sendMessage(remoteJid, { text: t(lang, 'spamMuted')(sender.split('@')[0]), mentions: [sender] });
-    }
-    await sock.sendMessage(remoteJid, { delete: msg.key });
+    const review = enqueueReview({
+      groupJid: remoteJid,
+      senderJid: sender,
+      messageKey: msg.key,
+      reason: 'suspected_spam',
+      matchedTerm: 'message_rate',
+      text: text.slice(0, 500),
+    });
+    await sock.sendMessage(remoteJid, {
+      text: `🛡️ نشاط مشبوه (Spam) تسجل للمراجعة. المرجع: ${review.id}`,
+    });
     return;
   }
 
@@ -829,15 +872,17 @@ console.log("MESSAGE DEBUG:", {
   let groupName = 'Unknown Group';
   try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
 
-  await sock.sendMessage(remoteJid, { delete: msg.key });
-  bumpStat(remoteJid, 'deleted');
-
-  const lang = getGroupLang(remoteJid);
-  const warnMsg = t(lang, 'profanityWarn')(groupName);
-  try { await sock.sendMessage(sender, { text: warnMsg }); } catch (_) {}
-
-  addWarning(remoteJid, sender, badResult.word, 'bot');
-  await autoPunish(sock, remoteJid, sender, groupName);
+  const review = enqueueReview({
+    groupJid: remoteJid,
+    senderJid: sender,
+    messageKey: msg.key,
+    reason: isCustom ? 'custom_profanity' : 'profanity',
+    matchedTerm: badResult.word,
+    text: text.slice(0, 500),
+  });
+  await sock.sendMessage(remoteJid, {
+    text: `🛡️ تم رصد مخالفة محتملة وإرسالها للمراجعة. المرجع: ${review.id}`,
+  });
 }
 
 async function handleAdminCommand(sock, msg, cmd, groupJid, sender) {

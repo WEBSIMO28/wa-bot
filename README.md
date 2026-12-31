@@ -14,6 +14,20 @@ A WhatsApp moderation bot built with [Baileys](https://github.com/WhiskeySockets
 - **Welcome messages** — Configurable welcome text for new members
 - **Persistence** — All settings, bans, mutes, warnings survive restarts
 
+## Cloud deployment and storage
+
+The app exposes `GET /health` (and `/`) and listens on `PORT` (default `3000`) for cloud health checks. Set `STORAGE_DIR` to a persistent mounted volume path on your host. The bot stores WhatsApp credentials under `STORAGE_DIR/auth/` and bot data plus the review queue under `STORAGE_DIR/data/`. Do not commit or publish these directories.
+
+### Human review mode
+
+Detected profanity, voice-note profanity, suspected spam, and messages from currently muted users are queued for moderator review instead of being deleted or automatically punished. A group admin can use:
+
+- `?pending` — list pending review IDs in the current group
+- `?approve ID` — delete the flagged message and record a warning
+- `?reject ID` — dismiss the review without deleting the message
+
+The bot must be a group admin to perform the approved deletion. Keep the storage volume private because it contains WhatsApp session credentials and moderation records.
+
 ## Installation
 
 ```bash

@@ -30,7 +30,6 @@ const AUTH_DIR = path.join(STORAGE_DIR, 'auth');
 const DATA_DIR = path.join(STORAGE_DIR, 'data');
 fs.mkdirSync(AUTH_DIR, { recursive: true });
 fs.mkdirSync(DATA_DIR, { recursive: true });
-const { enqueueReview, listPending, resolveReview } = require('./review-queue');
 const BANNED_FILE = path.join(DATA_DIR, 'banned.json');
 const LANGS_FILE = path.join(DATA_DIR, 'langs.json');
 const MUTES_FILE = path.join(DATA_DIR, 'mutes.json');
@@ -607,43 +606,6 @@ async function runPublicCommand(sock, cmd, replyJid, remoteJid) {
   return false;
 }
 
-async function handlePendingReviews(sock, groupJid) {
-  const items = listPending(groupJid).slice(0, 15);
-  const text = items.length
-    ? items.map((item) => `#${item.id} | ${item.reason} | @${item.senderJid.split('@')[0]} | ${new Date(item.createdAt).toLocaleString()}`).join('\n')
-    : 'ما كايناش مخالفات كتسنى المراجعة.';
-  await sock.sendMessage(groupJid, { text: `🛡️ مخالفات تنتظر المراجعة:\n${text}\n\nاستعمل ?approve ID أو ?reject ID.` });
-}
-
-async function handleResolveReview(sock, cmd, groupJid, reviewer, approved) {
-  const match = cmd.match(/^\?(approve|reject)\s+(\d+)$/i);
-  if (!match) {
-    await sock.sendMessage(groupJid, { text: 'الصيغة: ?approve ID أو ?reject ID' });
-    return;
-  }
-  const item = resolveReview(Number(match[2]), groupJid, reviewer, approved);
-  if (!item) {
-    await sock.sendMessage(groupJid, { text: 'المخالفة غير موجودة أو سبق التعامل معها.' });
-    return;
-  }
-  if (approved) {
-    try {
-      await sock.sendMessage(groupJid, { delete: item.messageKey });
-      addWarning(groupJid, item.senderJid, item.reason, reviewer.split('@')[0]);
-      bumpStat(groupJid, 'deleted');
-      await sock.sendMessage(groupJid, {
-        text: `تمت الموافقة على المخالفة #${item.id} وحذف الرسالة وتسجيل تنبيه.`,
-        mentions: [item.senderJid],
-      });
-    } catch (err) {
-      logger.error({ err, reviewId: item.id }, 'Approved review action failed');
-      await sock.sendMessage(groupJid, { text: `تمت الموافقة على #${item.id} لكن تعذر تنفيذ الحذف. تحقق من صلاحيات البوت.` });
-    }
-  } else {
-    await sock.sendMessage(groupJid, { text: `تم رفض المخالفة #${item.id}، ولم يتم حذف الرسالة.` });
-  }
-}
-
 async function runAdminCommand(sock, cmd, msg, remoteJid, sender) {
   const commandMap = {
     '?set-lang': () => handleSetLang(sock, cmd, remoteJid),
@@ -652,9 +614,6 @@ async function runAdminCommand(sock, cmd, msg, remoteJid, sender) {
       const codes = Object.keys(translations).map(c => c === lang ? `*${c}*` : c).join(', ');
       sock.sendMessage(remoteJid, { text: t(lang, 'helpAdmin') + '\n\n*Available languages:* ' + codes });
     },
-    '?pending': () => handlePendingReviews(sock, remoteJid),
-    '?approve': () => handleResolveReview(sock, cmd, remoteJid, sender, true),
-    '?reject': () => handleResolveReview(sock, cmd, remoteJid, sender, false),
     '?warnings': () => handleWarnings(sock, msg, cmd, remoteJid),
     '?warn': () => handleAdminCommand(sock, msg, cmd, remoteJid, sender),
     '?kick': () => handleAdminCommand(sock, msg, cmd, remoteJid, sender),
@@ -777,17 +736,12 @@ async function moderateVoiceNote(sock, msg, remoteJid, sender) {
   let groupName = 'Unknown Group';
   try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
 
-  const review = enqueueReview({
-    groupJid: remoteJid,
-    senderJid: sender,
-    messageKey: msg.key,
-    reason: 'voice_profanity',
-    matchedTerm: badResult.word,
-    text: transcript.slice(0, 500),
-  });
-  await sock.sendMessage(remoteJid, {
-    text: `🛡️ تم رصد مخالفة محتملة فملاحظة صوتية وإرسالها للمراجعة. المرجع: ${review.id}`,
-  });
+  await sock.sendMessage(remoteJid, { delete: msg.key });
+  bumpStat(remoteJid, 'deleted');
+  const lang = getGroupLang(remoteJid);
+  try { await sock.sendMessage(sender, { text: t(lang, 'profanityWarn')(groupName) }); } catch (_) {}
+  addWarning(remoteJid, sender, badResult.word, 'bot');
+  await autoPunish(sock, remoteJid, sender, groupName);
 }
 
 async function handleMessage(sock, msg) {
@@ -804,8 +758,8 @@ const text = extractText(msg);
   if (!text) {
     try {
       if (isGroup(remoteJid) && isMuted(remoteJid, sender) && getAudioMessage(msg)) {
-        const review = enqueueReview({ groupJid: remoteJid, senderJid: sender, messageKey: msg.key, reason: 'muted_user_message', matchedTerm: 'active_mute', text: '[voice message]' });
-        await sock.sendMessage(remoteJid, { text: `🛡️ تسجلت رسالة من عضو عليه تقييد للمراجعة. المرجع: ${review.id}` });
+        await sock.sendMessage(remoteJid, { delete: msg.key });
+        addWarning(remoteJid, sender, 'muted', 'bot');
       } else {
         await moderateVoiceNote(sock, msg, remoteJid, sender);
       }
@@ -823,8 +777,8 @@ console.log("MESSAGE DEBUG:", {
 });
 
   if (isGroup(remoteJid) && isMuted(remoteJid, sender)) {
-    const review = enqueueReview({ groupJid: remoteJid, senderJid: sender, messageKey: msg.key, reason: 'muted_user_message', matchedTerm: 'active_mute', text: text.slice(0, 500) });
-    await sock.sendMessage(remoteJid, { text: `🛡️ تسجلت رسالة من عضو عليه تقييد للمراجعة. المرجع: ${review.id}` });
+    await sock.sendMessage(remoteJid, { delete: msg.key });
+    addWarning(remoteJid, sender, 'muted', 'bot');
     return;
   }
 
@@ -836,17 +790,13 @@ console.log("MESSAGE DEBUG:", {
   if (!isGroup(remoteJid)) return;
 
   if (checkSpam(remoteJid, sender)) {
-    const review = enqueueReview({
-      groupJid: remoteJid,
-      senderJid: sender,
-      messageKey: msg.key,
-      reason: 'suspected_spam',
-      matchedTerm: 'message_rate',
-      text: text.slice(0, 500),
-    });
-    await sock.sendMessage(remoteJid, {
-      text: `🛡️ نشاط مشبوه (Spam) تسجل للمراجعة. المرجع: ${review.id}`,
-    });
+    if (!isMuted(remoteJid, sender)) {
+      if (!mutedUsers.has(remoteJid)) mutedUsers.set(remoteJid, new Map());
+      mutedUsers.get(remoteJid).set(sender, Date.now() + SPAM_MUTE_DURATION);
+      saveMutes();
+    }
+    await sock.sendMessage(remoteJid, { delete: msg.key });
+    bumpStat(remoteJid, 'deleted');
     return;
   }
 

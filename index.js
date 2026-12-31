@@ -386,10 +386,10 @@ function checkSpam(groupJid, userJid) {
 
 function normalizeDuplicateText(value) {
   return stripDiacritics(String(value || '').toLowerCase())
-    .replace(/https?:\\/\\/\\S+/g, '[url]')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+    .replace(/https?:\/\/\S+/g, '[url]')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 function areSimilarMessages(a, b) {

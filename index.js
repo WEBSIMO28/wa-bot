@@ -5,6 +5,7 @@ const {
   Browsers,
   jidNormalizedUser,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
 } = require('@whiskeysockets/baileys');
 const { Boom } = require('@hapi/boom');
 const pino = require('pino');
@@ -518,7 +519,13 @@ async function notifyNonAdminGroups(sock) {
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 
+  // Resolve the live WhatsApp Web protocol version to avoid stale bundled versions
+  // that can be rejected by WhatsApp with HTTP 405 during the WebSocket handshake.
+  const { version } = await fetchLatestWaWebVersion();
+  logger.info({ version }, 'Using current WhatsApp Web version');
+
   const sock = makeWASocket({
+    version,
     auth: state,
     logger,
     browser: Browsers.macOS('Chrome'),

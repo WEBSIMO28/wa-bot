@@ -817,17 +817,12 @@ console.log("MESSAGE DEBUG:", {
   let groupName = 'Unknown Group';
   try { groupName = (await sock.groupMetadata(remoteJid)).subject || groupName; } catch (_) {}
 
-  const review = enqueueReview({
-    groupJid: remoteJid,
-    senderJid: sender,
-    messageKey: msg.key,
-    reason: isCustom ? 'custom_profanity' : 'profanity',
-    matchedTerm: badResult.word,
-    text: text.slice(0, 500),
-  });
-  await sock.sendMessage(remoteJid, {
-    text: `🛡️ تم رصد مخالفة محتملة وإرسالها للمراجعة. المرجع: ${review.id}`,
-  });
+  await sock.sendMessage(remoteJid, { delete: msg.key });
+  bumpStat(remoteJid, 'deleted');
+  const lang = getGroupLang(remoteJid);
+  try { await sock.sendMessage(sender, { text: t(lang, 'profanityWarn')(groupName) }); } catch (_) {}
+  addWarning(remoteJid, sender, badResult.word, 'bot');
+  await autoPunish(sock, remoteJid, sender, groupName);
 }
 
 async function handleAdminCommand(sock, msg, cmd, groupJid, sender) {

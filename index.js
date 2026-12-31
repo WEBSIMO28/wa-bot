@@ -530,11 +530,11 @@ async function connect() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-if (qr) {
-  console.log('\n========== WHATSAPP QR CODE ==========\n');
-  qrcode.generate(qr, { small: false });
-  console.log('\n========== SCAN THIS QR CODE ==========\n');
-}    if (connection === 'open') {
+    if (qr) {
+      logger.info('WhatsApp QR code generated; open the live logs to scan it privately.');
+      qrcode.generate(qr, { small: true });
+    }
+    if (connection === 'open') {
       STATUS.connected = true;
       logger.info('Bot started successfully');
       adminCache.clear();
@@ -546,7 +546,11 @@ if (qr) {
     if (connection === 'close') {
       STATUS.connected = false;
       if (nonAdminTimer) { clearInterval(nonAdminTimer); nonAdminTimer = null; }
-      const sc = (lastDisconnect?.error instanceof Boom) ? lastDisconnect.error.output.statusCode : undefined;
+      const disconnectError = lastDisconnect?.error;
+      const sc = (disconnectError instanceof Boom) ? disconnectError.output.statusCode : disconnectError?.output?.statusCode;
+      logger.error(
+        `WhatsApp connection closed; statusCode=${sc ?? 'unknown'}; error=${disconnectError?.message || 'no error message'}`
+      );
       if (sc !== DisconnectReason.loggedOut) setTimeout(() => connect(), 5000);
     }
   });

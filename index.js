@@ -10,6 +10,8 @@ const {
 const { Boom } = require('@hapi/boom');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
+const QRCodeImage = require('qrcode');
+let latestQrDataUrl = null;
 const Groq = require('groq-sdk');
 const ffmpeg = require('fluent-ffmpeg');
 const ffmpegPath = require('ffmpeg-static');
@@ -539,10 +541,15 @@ async function connect() {
   sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
     if (qr) {
       logger.info('WhatsApp QR code generated; open the live logs to scan it privately.');
-      qrcode.generate(qr, { small: true });
+      latestQrDataUrl = null;
+      QRCodeImage.toDataURL(qr, { width: 256, margin: 1, errorCorrectionLevel: 'L' })
+        .then((dataUrl) => { latestQrDataUrl = dataUrl; })
+        .catch((err) => logger.error({ err }, 'Failed to render QR image'));
+      logger.info('Compact QR image available at the private app URL path /qr while pairing is pending.');
     }
     if (connection === 'open') {
       STATUS.connected = true;
+      latestQrDataUrl = null;
       logger.info('Bot started successfully');
       adminCache.clear();
       nonAdminNotified.clear();
@@ -552,6 +559,7 @@ async function connect() {
     }
     if (connection === 'close') {
       STATUS.connected = false;
+      latestQrDataUrl = null;
       if (nonAdminTimer) { clearInterval(nonAdminTimer); nonAdminTimer = null; }
       const disconnectError = lastDisconnect?.error;
       const sc = (disconnectError instanceof Boom) ? disconnectError.output.statusCode : disconnectError?.output?.statusCode;
@@ -1298,6 +1306,16 @@ loadCustomCommands();
 
 // Lightweight health endpoint for cloud platforms.
 const healthServer = http.createServer((req, res) => {
+  if (req.url === '/qr') {
+    if (!latestQrDataUrl) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      res.end('QR is not available. Check live logs and wait for a new pairing QR.');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-cache, must-revalidate' });
+    res.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhatsApp pairing QR</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;font-family:Arial,sans-serif"><main style="text-align:center;padding:20px"><h3>WhatsApp pairing QR</h3><img alt="WhatsApp pairing QR" width="256" height="256" src="${latestQrDataUrl}"/><p>Keep this page private. Scan from WhatsApp Linked Devices.</p></main></body></html>`);
+    return;
+  }
   if (req.url === '/health' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true, connected: STATUS.connected, uptime: formatUptime(Date.now() - STATUS.startTime) }));

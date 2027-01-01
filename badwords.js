@@ -3,6 +3,12 @@
 // Languages: Moroccan Darija, Arabic, Arabizi and French (plus common English terms).
 
 const badWords = new Set([
+  // Extra Darija / Arabizi and French variants
+  'm9awed','m9ewed','m9ewda','mqawed','t9awed','tqawed','t9awad','tqawad','sir t9awed','sir tqawed',
+  'zbel','zbal','zebala','7mar','hmar','7mara','hmara','bhim','kelb','klb','mskhot','msekh',
+  'khanez','mkhanez','m3affen','m3affan','9lil l7ya','bla tarbiya','ma3ndkch tarbiya',
+  'connard','connasse','sale con','sale conne','putain','merde','salope','salaud','batard','bâtard',
+  'va chier','casse-toi','ferme ta gueule','nique ta mère','nique ta mere','fils de pute','trou du cul',
   // Darija / Arabizi: common spellings; regional variants are not exhaustive
   'zbi','zebi','zebbi','zeb','zbel','9awed','t9awed','t9awad','t9wd','sir t9awed','sir t9awad','sir t9wd',
   'm9awed','mqawed','mkawed','m9awda','l9e7ba','l9ahba','9e7ba','9ahba','9a7ba','kahba','qahba',

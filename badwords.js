@@ -3,6 +3,31 @@
 // Languages: Moroccan Darija, Arabic, Arabizi and French (plus common English terms).
 
 const badWords = new Set([
+  // Darija / Arabizi spelling variants and common typos
+  'azpi','azbi','a zbi','a-zbi','a.zbi','aazbi','azeb','azebi','azebbi','zebbi','zebi','zebby',
+  'zebbi','zebii','zebeee','zebiiii','zebbiya','zebya','zibbi','zibii','zib','zibbi fik',
+  'zbi','zby','zbee','zeb','zebba','zebbi 3lik','zbi 3lik','zbi fik','zebi fik','zeb fik',
+  'zeb omk','zbi omk','zebi omk','zeb mok','zbi mok','zebi mok','zeb bouk','zbi bouk',
+  'zeb lwalid','zeb lwalida','zeb lwalidin','zbi lwalid','zbi lwalida',
+  '9awed','9awad','9awid','9awad','9awedha','9awadha','t9awed','t9awad','t9awid','tqawed',
+  'tqawad','tqawid','t9wd','tqwd','t9wod','t9wad','t9awadit','9owad','9owwad','9awwad',
+  'm9awed','m9awad','m9awid','m9ewed','mqawed','mqawad','m9awda','m9ewda','m9awdin',
+  'sir t9awed','sir t9awad','sir tqawed','sir tqawad','sir t9wd','sir tqwd',
+  '7mar','7marr','hmar','hmarr','7mara','7maraa','hmara','hmarra','7mir','hmir',
+  'kelb','kalb','klb','kleb','klab','kelba','kalba','klba','weld lkelb','weld lkalb',
+  'msekh','msakh','mskhot','msskh','mkhanez','mkhanaz','khanez','khanaz','m3affen','m3afan',
+  'm3affan','m3fen','m3فن','m3فن','9lil l7ya','9lil l7ia','qlil l7ya','qlil l7ia',
+  'l9e7ba','l9ahba','9e7ba','9ahba','9a7ba','qehba','qahba','kahba','9e7bi','9e7bat',
+  'chermouta','charmouta','charmota','charmout','charmota','chermota',
+  // Arabic-script variants
+  'زبي','زبيي','زبييي','زبيبي','زبيك','زبو','زبوبي','زبي فيك','زبي عليك',
+  'قواد','قوّاد','قوادة','قوّادة','قوادين','قوّادين','تقاود','تقواد','تقويد','تقوّد',
+  'مقود','مقواد','مقودة','مقوّد','مقوّدة','مقودين','مقوّدين',
+  'حمار','حمّار','حمارة','حمّارة','حمير','كلب','كلاب','كلبة','خنزير','خنازير',
+  'وسخ','وسخة','وساخة','قذر','قذرة','قذارة','نجس','نجسة','مقرف','مقرفة','زبالة',
+  'قحبة','قحبه','قحبةة','قحبا','قحبات','شرموطة','شرموطه','شرمطة','شرمطه',
+  'منيوك','منيّوك','منيوكة','منيك','مناك','متناك','متناكة',
+  'يلعن','يلعنّ','يلعن دينك','يلعن شكلك','يلعن أصلك','يلعن اصلك',
   // Expanded Arabic-script insults for group moderation (non-identity-based)
   'يا زامل','زامل','زاملة','زمال','يا قليل الأدب','قليل الأدب','قليلة الأدب','عديم التربية','عديمة التربية',
   'يا قليل التربية','يا عديم الأخلاق','يا عديمة الأخلاق','منعدم الأخلاق','منعدمة الأخلاق',

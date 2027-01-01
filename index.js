@@ -823,6 +823,25 @@ const sender = msg.key.participant || remoteJid;
 const text = extractText(msg);
 
   if (isGroup(remoteJid)) trackMsgKey(remoteJid, msg.key);
+
+  // Stickers are not allowed in WhatsApp groups.
+  if (isGroup(remoteJid) && msg.message?.stickerMessage) {
+    try {
+      await sock.sendMessage(remoteJid, { delete: msg.key });
+      bumpStat(remoteJid, 'deleted');
+    } catch (err) {
+      logger.error({ err, group: remoteJid }, 'Failed to delete sticker');
+    }
+
+    const stickerWarning = '⚠️ تنبيه: ممنوع إرسال الستيكرات فالمجموعة. تم حذف الستيكر، عافاك احترم قوانين المجموعة.';
+    try {
+      await sock.sendMessage(remoteJid, { text: stickerWarning, mentions: [sender] });
+    } catch (err) {
+      logger.error({ err, group: remoteJid, sender }, 'Failed to send sticker warning');
+    }
+    return;
+  }
+
   if (!text) {
     try {
       if (isGroup(remoteJid) && isMuted(remoteJid, sender) && getAudioMessage(msg)) {

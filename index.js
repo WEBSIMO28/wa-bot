@@ -857,15 +857,45 @@ console.log("MESSAGE DEBUG:", {
 
   if (!isGroup(remoteJid)) return;
 
-  const hasLink = extractUrls(text).length > 0;
-  if (hasLink) {
+  const detectedLinks = extractUrls(text);
+  if (detectedLinks.length > 0) {
     try {
       await sock.sendMessage(remoteJid, { delete: msg.key });
       bumpStat(remoteJid, 'deleted');
     } catch (err) {
       logger.error({ err, group: remoteJid }, 'Failed to delete message containing a link');
     }
-    const warningText = '⚠️ تنبيه: ممنوع إرسال أي رابط داخل المجموعة. تم حذف رسالتك. عافاك احترم قوانين المجموعة وما تعاودش ترسل الروابط.';
+
+    // Forward the removed link privately to group admins for manual review.
+    try {
+      const metadata = await sock.groupMetadata(remoteJid);
+      const groupName = metadata.subject || 'المجموعة';
+      const admins = (metadata.participants || [])
+        .filter((participant) =>
+          participant.id !== getBotId(sock) &&
+          (participant.admin === 'admin' || participant.admin === 'superadmin' || participant.isAdmin)
+        )
+        .map((participant) => participant.id);
+
+      const linkList = [...new Set(detectedLinks.map((url) => url.href))].join('\\n');
+      const adminNotice =
+        '📩 رابط محذوف للمراجعة\n' +
+        'المجموعة: ' + groupName + '\\n' +
+        'المرسل: @' + sender.split('@')[0] + '\\n' +
+        'الروابط:\\n' + linkList + '\\n\\n' +
+        'راجع الرابط، وإذا كان مهماً وآمناً يمكنك نشره يدوياً في المجموعة.';
+      for (const adminJid of admins) {
+        try {
+          await sock.sendMessage(adminJid, { text: adminNotice, mentions: [sender] });
+        } catch (err) {
+          logger.error({ err, adminJid, group: remoteJid }, 'Failed to forward removed link to group admin');
+        }
+      }
+    } catch (err) {
+      logger.error({ err, group: remoteJid }, 'Failed to notify admins about removed link');
+    }
+
+    const warningText = '⚠️ تنبيه: ممنوع إرسال أي رابط داخل المجموعة. تم حذف رسالتك وإرسال الرابط إلى المشرفين للمراجعة. إذا كان مهماً، يمكن للمشرف نشره بعد التحقق منه.';
     try {
       await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] });
     } catch (err) {

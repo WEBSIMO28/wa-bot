@@ -124,7 +124,7 @@ async function isBotAdmin(sock, groupJid) {
 
 function extractUrls(value) {
   // Detect explicit URLs, www links, and bare domains with any normal alphabetic TLD.
-  const matches = String(value || '').match(/(?:https?:\\/\\/|ftp:\\/\\/|www\\.)[^\\s<>()]+|\\b(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:\\/[^\\s<>()]*)?/gi) || [];
+  const matches = String(value || '').match(/(?:https?:\/\/|ftp:\/\/|www\.)[^\s<>()]+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>()]*)?/gi) || [];
   return matches.map((raw) => {
     const candidate = raw.replace(/[),.!?;:]+$/g, '');
     try {

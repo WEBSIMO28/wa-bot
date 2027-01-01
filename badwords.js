@@ -238,7 +238,63 @@ const badWords = new Set([
   '7 m a r','7-m-a-r','7.m.a.r','h m a r','h-m-a-r','h.m.a.r','9 a 7 b a','9-a-7-b-a','qahb@',
   'n i k','n-i-k','n.i.k','n!k u','n1k u','f u c k','f-u-c-k','f.u.c.k','s h i t','s-h-i-t','s.h.i.t',
   'b i t c h','b-i-t-c-h','b.i.t.c.h','a s s h o l e','a-s-s-h-o-l-e','a.s.s.h.o.l.e',
-  'p u t a','p-u-t-a','p.u.t.a','m i e r d a','m-i-e-r-d-a','m.i.e.r.d.a','c o n n a r d','c-o-n-n-a-r-d'
+  'p u t a','p-u-t-a','p.u.t.a','m i e r d a','m-i-e-r-d-a','m.i.e.r.d.a','c o n n a r d','c-o-n-n-a-r-d',
+
+  // More Moroccan Darija phrases and spelling variants
+  'a weld l9lawi','a weld l7ram','a bent l7ram','weld l9lawi','bent l9lawi',
+  'sir t9awed a sat','sir t9wd a sat','sir tqawed a sat','sir t9awed a khay',
+  't9awed a sat','tqawed a sat','t9wd a sat','tqwd a sat','t9awed m3ana',
+  'tqawed m3ana','t9awed mn tri9','sir mn hna a hmar','sir mn hna a kelb',
+  'sir b7alek a m9awed','sir b7alek a mskhot','sir b7alek a mkhanez',
+  'm9awed bzaf','m9ewed bzaf','mqawed bzaf','m9awda bzaf','m9ewda bzaf',
+  'm9awed 3la khatrek','m9awed f rassek','m9awda f rassek','m9awed f mok',
+  'msekh bzaf','mskhot bzaf','mkhanez bzaf','m3affen bzaf','m3affan bzaf',
+  'wjeh l9as7','wjeh l9asse7','wjeh l7did','wjeh zbel','wjeh zbel',
+  'bla 7ya','bla 7echma','bla 7chma','ma fik ta tarbiya','ma 3ndek ta tarbiya',
+  'ma3ndekch l7echma','ma3ndekch l7chma','ma3ndk la 7ya la 7chma',
+  '9lil trabiya','9lil tarbiya','9lil l2adab','9lil l7echma',
+  'a 7mar','a hmar','a bhim','a kelb','a klb','a khanez','a msekh',
+  'ya m9awed','ya m9awda','ya mskhot','ya mkhanez','ya m3affen',
+  'ya zbel','ya zbal','ya 9awed','ya 9awad','ya t9awed','ya tqawed',
+  'ya weld lkelb','ya bent lkelb','weld l9ahba','bent l9ahba',
+  'wld l9ahba','bnt l9ahba','wld l7ram','bnt l7ram',
+  'zbel nta','zbel nti','7mar nta','hmar nta','kelb nta','klb nta',
+  'm9awed nta','m9awda nti','msekh nta','mkhanez nta','m3affen nta',
+  'sir t9awed daba','sir tqawed daba','t9awed daba','tqawed daba',
+  't9awed 3la jibek','tqawed 3la jibek','baraka mat9awedch',
+  'baraka matqawedch','wa sir t9awed','wa sir tqawed',
+
+  // Arabic spelling, hamza and phrase variants
+  'يا قليل الحياء','يا قليلة الحياء','قليل الحياء','قليلة الحياء',
+  'يا عديم الحشمة','يا عديمة الحشمة','عديم الحشمة','عديمة الحشمة',
+  'يا بلا تربية','بلا تربية','يا بلا أخلاق','بلا أخلاق',
+  'يا زفتة','زفتة','يا قمامة','قمامة','يا وسخ يا وسخ',
+  'يا كذاب يا منافق','يا منافق يا كذاب','يا فاشل يا تافه',
+  'يا غبي يا حمار','يا حمار يا كلب','يا كلب يا حمار',
+  'يا ابن الوسخ','يا بنت الوسخ','يا ابن الزبالة','يا بنت الزبالة',
+  'يا قليل القيمة','قليل القيمة','يا عديم القيمة','عديم القيمة',
+  'يا ساقط الأخلاق','ساقط الأخلاق','يا منحط الأخلاق','منحط الأخلاق',
+  'يا حقير يا نذل','يا نذل يا حقير','يا قذر يا وسخ','يا وسخ يا قذر',
+  'تباً لك يا كذاب','تبا لك يا كذاب','اخرس يا حقير','اسكت يا نذل',
+  'انقلع يا حمار','انقلع يا كلب','اذهب بعيداً يا حقير',
+
+  // French informal variants
+  'sale type','sale mec','sale fille','gros idiot','grosse idiote',
+  'espèce d idiot','espece d idiot','espèce d imbécile','espece d imbecile',
+  'pauvre idiot','pauvre idiote','pauvre abruti','pauvre abrutie',
+  'sale hypocrite','sale menteur','sale menteuse','gros menteur',
+  'va te casser','dégage de ma vue','degage de ma vue','ferme ton clapet',
+  'ta gueule mec','ta gueule toi','espèce de malade','espece de malade',
+  'sale con va','sale conne va','gros connard','grosse connasse',
+  'bande d idiots','bande de débiles','bande de debiles','tas de merde',
+
+  // English informal variants
+  'you jerk','jerk off','you moron','you dumbass','dumb idiot',
+  'stupid jerk','stupid moron','lying bastard','dirty bastard',
+  'piece of trash','human trash','absolute idiot','total idiot',
+  'shut your mouth','shut up moron','get lost idiot','go away loser',
+  'you piece of crap','craphead','shit face','shitface','ass hat',
+  'lazy bastard','rude idiot','pathetic idiot'
 
 ]);
 

@@ -122,6 +122,22 @@ async function isBotAdmin(sock, groupJid) {
 }
 
 
+function extractUrls(value) {
+  const matches = String(value || '').match(/(?:https?:\\/\\/|www\\.)[^\\s<>()]+|\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|ma|io|co|app|me|ly|info|biz|tv|site|online|tech)(?:\\/[^\\s<>()]*)?/gi) || [];
+  return matches.map((raw) => {
+    const candidate = raw.replace(/[),.!?;:]+$/g, '');
+    try {
+      return new URL(candidate.startsWith('www.') ? 'https://' + candidate : candidate.includes('://') ? candidate : 'https://' + candidate);
+    } catch (_) { return null; }
+  }).filter(Boolean);
+}
+
+function isAllowedFacebookUrl(url) {
+  const host = url.hostname.toLowerCase().replace(/^www\\./, '');
+  return host === 'facebook.com' || host.endsWith('.facebook.com') ||
+    host === 'fb.com' || host.endsWith('.fb.com') || host === 'fb.watch';
+}
+
 function extractText(msg) {
   if (!msg?.message) return null;
 
@@ -845,6 +861,21 @@ console.log("MESSAGE DEBUG:", {
   if (await runPublicCommand(sock, cmd, replyJid, remoteJid)) return;
 
   if (!isGroup(remoteJid)) return;
+
+  const blockedUrl = extractUrls(text).find((url) => !isAllowedFacebookUrl(url));
+  if (blockedUrl) {
+    try {
+      await sock.sendMessage(remoteJid, { delete: msg.key });
+      bumpStat(remoteJid, 'deleted');
+    } catch (err) {
+      logger.error({ err, group: remoteJid }, 'Failed to delete non-Facebook link');
+    }
+    const warningText = '⚠️ تنبيه: مسموح غير بروابط Facebook. أي رابط آخر ممنوع وغادي يتحذف. / Attention : seuls les liens Facebook sont autorisés. Les autres liens seront supprimés.';
+    try { await sock.sendMessage(sender, { text: warningText }); } catch (_) {
+      try { await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] }); } catch (_) {}
+    }
+    return;
+  }
 
   if (isCrossGroupDuplicate(remoteJid, sender, text)) {
     try {

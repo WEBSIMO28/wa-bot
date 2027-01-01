@@ -123,19 +123,14 @@ async function isBotAdmin(sock, groupJid) {
 
 
 function extractUrls(value) {
-  const matches = String(value || '').match(/(?:https?:\\/\\/|www\\.)[^\\s<>()]+|\\b(?:[a-z0-9-]+\\.)+(?:com|net|org|ma|io|co|app|me|ly|info|biz|tv|site|online|tech)(?:\\/[^\\s<>()]*)?/gi) || [];
+  // Detect explicit URLs, www links, and bare domains with any normal alphabetic TLD.
+  const matches = String(value || '').match(/(?:https?:\\/\\/|ftp:\\/\\/|www\\.)[^\\s<>()]+|\\b(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:\\/[^\\s<>()]*)?/gi) || [];
   return matches.map((raw) => {
     const candidate = raw.replace(/[),.!?;:]+$/g, '');
     try {
       return new URL(candidate.startsWith('www.') ? 'https://' + candidate : candidate.includes('://') ? candidate : 'https://' + candidate);
     } catch (_) { return null; }
   }).filter(Boolean);
-}
-
-function isAllowedFacebookUrl(url) {
-  const host = url.hostname.toLowerCase().replace(/^www\\./, '');
-  return host === 'facebook.com' || host.endsWith('.facebook.com') ||
-    host === 'fb.com' || host.endsWith('.fb.com') || host === 'fb.watch';
 }
 
 function extractText(msg) {
@@ -862,17 +857,19 @@ console.log("MESSAGE DEBUG:", {
 
   if (!isGroup(remoteJid)) return;
 
-  const blockedUrl = extractUrls(text).find((url) => !isAllowedFacebookUrl(url));
-  if (blockedUrl) {
+  const hasLink = extractUrls(text).length > 0;
+  if (hasLink) {
     try {
       await sock.sendMessage(remoteJid, { delete: msg.key });
       bumpStat(remoteJid, 'deleted');
     } catch (err) {
-      logger.error({ err, group: remoteJid }, 'Failed to delete non-Facebook link');
+      logger.error({ err, group: remoteJid }, 'Failed to delete message containing a link');
     }
-    const warningText = '⚠️ تنبيه: مسموح غير بروابط Facebook. أي رابط آخر ممنوع وغادي يتحذف. / Attention : seuls les liens Facebook sont autorisés. Les autres liens seront supprimés.';
-    try { await sock.sendMessage(sender, { text: warningText }); } catch (_) {
-      try { await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] }); } catch (_) {}
+    const warningText = '⚠️ تنبيه: ممنوع إرسال أي رابط داخل المجموعة. تم حذف رسالتك. عافاك احترم قوانين المجموعة وما تعاودش ترسل الروابط.';
+    try {
+      await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] });
+    } catch (err) {
+      logger.error({ err, group: remoteJid, sender }, 'Failed to send link warning');
     }
     return;
   }

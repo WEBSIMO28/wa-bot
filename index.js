@@ -462,7 +462,7 @@ async function autoPunish(sock, groupJid, userJid, groupName) {
   const limit = getWarnLimit(groupJid);
   if (count < limit) return false;
 
-  const punish = getSetting(groupJid, 'warnPunish', 'ban');
+  const punish = getSetting(groupJid, 'warnPunish', 'kick');
   const lang = getGroupLang(groupJid);
 
   try {
@@ -834,11 +834,15 @@ const text = extractText(msg);
     }
 
     const stickerWarning = '⚠️ تنبيه: ممنوع إرسال الستيكرات فالمجموعة. تم حذف الستيكر، عافاك احترم قوانين المجموعة.';
+    const stickerCount = addWarning(remoteJid, sender, 'sticker', 'bot');
     try {
-      await sock.sendMessage(remoteJid, { text: stickerWarning, mentions: [sender] });
+      await sock.sendMessage(remoteJid, { text: stickerWarning + '\\nالإنذار: ' + stickerCount + '/' + getWarnLimit(remoteJid), mentions: [sender] });
     } catch (err) {
       logger.error({ err, group: remoteJid, sender }, 'Failed to send sticker warning');
     }
+    let stickerGroupName = 'المجموعة';
+    try { stickerGroupName = (await sock.groupMetadata(remoteJid)).subject || stickerGroupName; } catch (_) {}
+    await autoPunish(sock, remoteJid, sender, stickerGroupName);
     return;
   }
 
@@ -915,11 +919,15 @@ console.log("MESSAGE DEBUG:", {
     }
 
     const warningText = '⚠️ تنبيه: ممنوع إرسال أي رابط داخل المجموعة. تم حذف رسالتك وإرسال الرابط إلى المشرفين للمراجعة. إذا كان مهماً، يمكن للمشرف نشره بعد التحقق منه.';
+    const linkCount = addWarning(remoteJid, sender, 'link', 'bot');
     try {
-      await sock.sendMessage(remoteJid, { text: warningText, mentions: [sender] });
+      await sock.sendMessage(remoteJid, { text: warningText + '\\nالإنذار: ' + linkCount + '/' + getWarnLimit(remoteJid), mentions: [sender] });
     } catch (err) {
       logger.error({ err, group: remoteJid, sender }, 'Failed to send link warning');
     }
+    let linkGroupName = 'المجموعة';
+    try { linkGroupName = (await sock.groupMetadata(remoteJid)).subject || linkGroupName; } catch (_) {}
+    await autoPunish(sock, remoteJid, sender, linkGroupName);
     return;
   }
 
